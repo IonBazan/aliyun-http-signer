@@ -73,7 +73,7 @@ class RequestSigner
             $contentMd5,
             $request->getHeaderLine('content-type'),
             $timeString,
-            implode("\n", $headers),
+            ...$headers,
             $this->getUrlToSign($request),
         ]);
 

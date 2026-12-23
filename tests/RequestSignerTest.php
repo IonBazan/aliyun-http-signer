@@ -423,6 +423,36 @@ class RequestSignerTest extends TestCase
         $this->assertSame('x-custom', $signedRequest->getHeaderLine('X-Ca-Signature-Headers'));
     }
 
+    public function testHeadersLineIsOmittedWhenNoHeadersAreSigned(): void
+    {
+        $digest = $this->createMock(DigestInterface::class);
+        $digest->method('getMethod')->willReturn('HmacSHA256');
+        $digest->expects($this->once())
+            ->method('sign')
+            ->with(<<<MESSAGE
+                GET
+                */*
+
+                application/json
+                Tue, 28 Apr 2020 00:00:00 GMT
+                /p
+                MESSAGE, '5678')
+            ->willReturn('dummy-signature');
+
+        $requestSigner = new RequestSigner(new Key('1234', '5678'), $digest);
+        $requestSigner->setSignatureHeaders([]);
+        $request = new Request(
+            'https://example.com/p',
+            'GET',
+            'php://memory',
+            ['Accept' => '*/*', 'Content-Type' => 'application/json']
+        );
+
+        $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-28'));
+
+        $this->assertSame('', $signedRequest->getHeaderLine('X-Ca-Signature-Headers'));
+    }
+
     public function testRequestSignatureWithGeneratedNonceAndDate(): void
     {
         $requestSigner = new RequestSigner(new Key('1234', '5678'));
