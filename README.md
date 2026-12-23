@@ -51,6 +51,12 @@ function signRequest(RequestInterface $request): RequestInterface
 }
 ```
 
+### Request body must be seekable
+
+Signing reads the request body, so `signRequest()` throws an `InvalidArgumentException` if a non-empty body can't be rewound.
+Wrap such a body in a seekable stream, like Guzzle's `CachingStream`, or with HttPlug, add `RequestSeekableBodyPlugin` from `php-http/client-common` before `RequestSignerPlugin`.
+The plugin doesn't work with pipes, and neither option supports Diactoros' `CallbackStream`. Read those into a string first.
+
 ## Sign an API request using Guzzle middleware
 
 ```php
