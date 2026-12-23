@@ -2,7 +2,7 @@ name: Tests
 on: [push, pull_request]
 jobs:
   symfony:
-    name: PHP ${{ matrix.php-versions }} (${{ matrix.dependencies }})
+    name: PHP ${{ matrix.php-versions }} (${{ matrix.dependencies }}${{ matrix.guzzle && format(', Guzzle {0}', matrix.guzzle) }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -15,6 +15,8 @@ jobs:
           - '8.4'
           - '8.5'
           - '8.6'
+        # Lets the Guzzle 7 entry below add a job instead of extending the PHP 8.3 one
+        guzzle: ['']
         include:
           # The last Diactoros releases supporting PHP 8.1 have a security advisory
           - php-versions: '8.1'
@@ -23,6 +25,10 @@ jobs:
           - php-versions: '8.1'
             dependencies: 'lowest'
             composer-options: '--no-blocking'
+          - php-versions: '8.3'
+            dependencies: 'highest'
+            guzzle: '7'
+            composer-options: '--with=guzzlehttp/guzzle:^7.0'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
