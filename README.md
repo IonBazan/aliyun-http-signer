@@ -42,7 +42,7 @@ function signRequest(RequestInterface $request): RequestInterface
 {
     // Provide credentials
     $appId = '12345678';
-    $secret = base64_encode('secret');
+    $secret = 'your-app-secret';
     
     // Create signer
     $signer = new RequestSigner(new Key($appId, $secret));
@@ -66,7 +66,7 @@ use IonBazan\AliyunSigner\Guzzle\RequestSignerMiddleware;
 
 // Provide credentials
 $appId = '12345678';
-$secret = base64_encode('secret');
+$secret = 'your-app-secret';
 
 // Create signer and middleware
 $signer = new RequestSigner(new Key($appId, $secret));
@@ -93,7 +93,7 @@ use IonBazan\AliyunSigner\HttPlug\RequestSignerPlugin;
 
 // Provide credentials
 $appId = '12345678';
-$secret = base64_encode('secret');
+$secret = 'your-app-secret';
 
 // Create signer and plugin
 $signer = new RequestSigner(new Key($appId, $secret));
