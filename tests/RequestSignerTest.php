@@ -6,6 +6,8 @@ namespace IonBazan\AliyunSigner\Tests;
 
 use DateTime;
 use DateTimeZone;
+use GuzzleHttp\Psr7\NoSeekStream;
+use InvalidArgumentException;
 use IonBazan\AliyunSigner\Digest\DigestInterface;
 use IonBazan\AliyunSigner\Key;
 use IonBazan\AliyunSigner\RequestSigner;
@@ -543,13 +545,55 @@ class RequestSignerTest extends TestCase
         $this->assertSame(base64_encode(md5($contents, true)), $signedRequest->getHeaderLine('Content-MD5'));
     }
 
-    public function testNonSeekableBodyIsHashed(): void
+    #[DataProvider('nonSeekableBodyDataProvider')]
+    public function testNonSeekableBodyIsRejected(string $contentType, StreamInterface $body): void
     {
-        $body = new CallbackStream(static fn (): string => '{"a":1}');
+        $request = $this->createRequestWithBody($body)->withHeader('Content-Type', $contentType);
 
-        $signedRequest = (new RequestSigner(new Key('1234', '5678')))->signRequest($this->createRequestWithBody($body));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Request body must be seekable');
 
-        $this->assertSame('u2y1xo30ZSlByvZSo2by2A==', $signedRequest->getHeaderLine('Content-MD5'));
+        (new RequestSigner(new Key('1234', '5678')))->signRequest($request);
+    }
+
+    public static function nonSeekableBodyDataProvider(): array
+    {
+        return [
+            'JSON body' => ['application/json', new CallbackStream(static fn (): string => '{"a":1}')],
+            'form body' => ['application/x-www-form-urlencoded', new CallbackStream(static fn (): string => 'b=2&a=1')],
+        ];
+    }
+
+    public function testRejectedBodyOfKnownSizeIsNotConsumed(): void
+    {
+        $body = new NoSeekStream((new StreamFactory())->createStream('{"a":1}'));
+
+        try {
+            (new RequestSigner(new Key('1234', '5678')))->signRequest($this->createRequestWithBody($body));
+            $this->fail('The body should be rejected');
+        } catch (InvalidArgumentException) {
+            $this->assertSame('{"a":1}', $body->getContents());
+        }
+    }
+
+    #[DataProvider('emptyNonSeekableBodyDataProvider')]
+    public function testEmptyNonSeekableBodyIsSigned(string $contentType, StreamInterface $body): void
+    {
+        $request = $this->createRequestWithBody($body)->withHeader('Content-Type', $contentType);
+
+        $signedRequest = (new RequestSigner(new Key('1234', '5678')))->signRequest($request);
+
+        $this->assertNotSame('', $signedRequest->getHeaderLine('X-Ca-Signature'));
+        $this->assertSame('', $signedRequest->getHeaderLine('Content-MD5'));
+    }
+
+    public static function emptyNonSeekableBodyDataProvider(): array
+    {
+        return [
+            'JSON body of unknown size' => ['application/json', new CallbackStream(static fn (): string => '')],
+            'JSON body of known size' => ['application/json', new NoSeekStream((new StreamFactory())->createStream())],
+            'form body of unknown size' => ['application/x-www-form-urlencoded', new CallbackStream(static fn (): string => '')],
+        ];
     }
 
     private function createRequestWithBody(StreamInterface $body): RequestInterface

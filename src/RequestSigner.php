@@ -7,6 +7,7 @@ namespace IonBazan\AliyunSigner;
 use DateTime;
 use DateTimeInterface;
 use DateTimeZone;
+use InvalidArgumentException;
 use IonBazan\AliyunSigner\Digest\DigestInterface;
 use IonBazan\AliyunSigner\Digest\HmacSHA256Digest;
 use Psr\Http\Message\RequestInterface;
@@ -51,12 +52,19 @@ class RequestSigner
 
     public function signRequest(RequestInterface $request, ?DateTimeInterface $date = null, ?string $nonce = null): RequestInterface
     {
+        $body = $request->getBody();
+
+        // Checking the size first avoids consuming the body, but it can be unknown or reported as 0 for pipes
+        if (!$body->isSeekable() && ($body->getSize() || $body->getContents() !== '')) {
+            throw new InvalidArgumentException('Request body must be seekable, because signing reads it before it is sent.');
+        }
+
         $nonce ??= Uuid::uuid4()->toString();
 
         $date = DateTime::createFromInterface($date ?? new DateTime())->setTimezone(new DateTimeZone('UTC'));
         $timeString = $date->format('D, d M Y H:i:s \G\M\T');
 
-        $contentMd5 = $this->hasFormBody($request) ? '' : $this->getContentMd5($request->getBody());
+        $contentMd5 = $this->hasFormBody($request) ? '' : $this->getContentMd5($body);
 
         $request = $request->withHeader(self::HEADER_DATE, $timeString)
             ->withHeader(self::HEADER_CONTENT_MD5, $contentMd5)
@@ -106,9 +114,6 @@ class RequestSigner
                 hash_update($context, $body->read(1048576));
             }
             $body->rewind();
-        } else {
-            // Some non-seekable streams, like Diactoros' CallbackStream, only support getContents()
-            hash_update($context, $body->getContents());
         }
 
         $md5 = hash_final($context, true);
