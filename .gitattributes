@@ -3,6 +3,5 @@
 .gitattributes export-ignore
 .gitignore export-ignore
 .php-cs-fixer.dist.php export-ignore
-.scrutinizer.yml export-ignore
 infection.json.dist export-ignore
 phpunit.xml.dist export-ignore
