@@ -108,7 +108,9 @@ $pluginClient->sendRequest($request);
 
 # Bugs & issues
 
-If you found a bug or security vulnerability, please [open an issue](https://github.com/IonBazan/aliyun-http-signer/issues/new)
+If you found a bug, please [open an issue](https://github.com/IonBazan/aliyun-http-signer/issues/new).
+
+Please report security vulnerabilities [privately](https://github.com/IonBazan/aliyun-http-signer/security/advisories/new) instead of opening a public issue.
 
 # Contributing
 
