@@ -10,6 +10,7 @@ use DateTimeZone;
 use IonBazan\AliyunSigner\Digest\DigestInterface;
 use IonBazan\AliyunSigner\Digest\HmacSHA256Digest;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Ramsey\Uuid\Uuid;
 
 use function sprintf;
@@ -45,8 +46,7 @@ class RequestSigner
         $date = DateTime::createFromInterface($date ?? new DateTime())->setTimezone(new DateTimeZone('UTC'));
         $timeString = $date->format('D, d M Y H:i:s \G\M\T');
 
-        $body = $request->getBody()->getContents();
-        $contentMd5 = $body !== '' ? base64_encode(md5($body, true)) : '';
+        $contentMd5 = $this->getContentMd5($request->getBody());
 
         $request = $request->withHeader(self::HEADER_DATE, $timeString)
             ->withHeader(self::HEADER_CONTENT_MD5, $contentMd5)
@@ -84,6 +84,26 @@ class RequestSigner
     public function addSignatureHeader(string $header): void
     {
         $this->signatureHeaders[] = $header;
+    }
+
+    private function getContentMd5(StreamInterface $body): string
+    {
+        $context = hash_init('md5');
+
+        if ($body->isSeekable()) {
+            $body->rewind();
+            while (!$body->eof()) {
+                hash_update($context, $body->read(1048576));
+            }
+            $body->rewind();
+        } else {
+            // Some non-seekable streams, like Diactoros' CallbackStream, only support getContents()
+            hash_update($context, $body->getContents());
+        }
+
+        $md5 = hash_final($context, true);
+
+        return $md5 !== md5('', true) ? base64_encode($md5) : '';
     }
 
     protected function getUrlToSign(RequestInterface $request): string
