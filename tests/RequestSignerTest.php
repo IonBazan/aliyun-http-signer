@@ -129,7 +129,7 @@ class RequestSignerTest extends TestCase
                     x-ca-nonce:test-nonce
                     x-ca-signature-method:HmacSHA256
                     x-ca-timestamp:1588032000000
-                    /p?10=x&9=y&a=2&a=1&b=2
+                    /p?10=x&9=y&a=2&b=2
                     MESSAGE,
             ],
             'GET with encoded separators in query value' => [
@@ -235,6 +235,69 @@ class RequestSignerTest extends TestCase
                     x-ca-signature-method:HmacSHA256
                     x-ca-timestamp:1588032000000
                     /p?a=1&c=3&d=x&b=1 2
+                    MESSAGE,
+            ],
+            'GET with repeated key in different encodings' => [
+                new Request(
+                    'https://example.com/p?i%64=1&id=2',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?id=1
+                    MESSAGE,
+            ],
+            'GET with distinct and repeated array keys' => [
+                new Request(
+                    'https://example.com/p?id[1]=b&id[0]=a&id[0]=c',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?id[0]=a&id[1]=b
+                    MESSAGE,
+            ],
+            'POST with the same key in form body and query string' => [
+                new Request(
+                    'https://example.com/p?a=query',
+                    'POST',
+                    $streamFactory->createStream('a=form&b=1&b=2'),
+                    ['Accept' => '*/*', 'Content-Type' => 'application/x-www-form-urlencoded']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    POST
+                    */*
+
+                    application/x-www-form-urlencoded
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=query&b=1
                     MESSAGE,
             ],
         ];

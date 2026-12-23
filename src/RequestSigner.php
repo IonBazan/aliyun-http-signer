@@ -119,11 +119,14 @@ class RequestSigner
             }
         }
 
-        $parameters = array_filter($parameters, static fn (string $parameter): bool => $parameter !== '');
-        $getKey = static fn (string $parameter): string => urldecode(explode('=', $parameter)[0]);
-        usort($parameters, static fn (string $a, string $b): int => strcmp($getKey($a), $getKey($b)));
+        $uniqueParameters = [];
+        foreach (array_filter($parameters, static fn (string $parameter): bool => $parameter !== '') as $parameter) {
+            // The gateway only signs the first value of a repeated key, and query parameters take precedence over form fields
+            $uniqueParameters[urldecode(explode('=', $parameter)[0])] ??= $parameter;
+        }
+        ksort($uniqueParameters, SORT_STRING);
 
-        $query = implode('&', array_map(urldecode(...), $parameters));
+        $query = implode('&', array_map(urldecode(...), $uniqueParameters));
 
         return $request->getUri()->getPath().($query !== '' ? '?'.$query : '');
     }
