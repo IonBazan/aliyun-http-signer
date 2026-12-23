@@ -106,6 +106,27 @@ $pluginClient = new PluginClient(
 $pluginClient->sendRequest($request);
 ```
 
+## Limit signing to selected hosts
+
+By default, every request that passes through the middleware or plugin is signed, including redirects to other hosts. Pass a list of allowed hosts to only sign requests to your API. This is recommended whenever the client follows redirects, which Guzzle does by default:
+
+```php
+$middleware = new RequestSignerMiddleware($signer, ['api.example.com']);
+$plugin = new RequestSignerPlugin($signer, ['api.example.com']);
+```
+
+Requests to any other host are sent unsigned, without `X-Ca-*` headers. `Date` and `Content-MD5` are also removed if they come from an earlier signature.
+
+Hosts are case-insensitive and must match exactly, so list each subdomain separately. Ports other than the scheme's default must be included, for example `api.example.com:8443`. The scheme isn't checked, so `http` and `https` are both allowed.
+
+The list only works if the middleware or plugin runs again for each redirect. In Guzzle, add the middleware with `$stack->push()` after `HandlerStack::create()`, as shown above. With HttPlug, use `RedirectPlugin` and disable redirects in the underlying client.
+
+If you don't need redirects, you can turn them off in Guzzle instead:
+
+```php
+$client = new Client(['handler' => $stack, 'allow_redirects' => false]);
+```
+
 # Bugs & issues
 
 If you found a bug or security vulnerability, please [open an issue](https://github.com/IonBazan/aliyun-http-signer/issues/new)
