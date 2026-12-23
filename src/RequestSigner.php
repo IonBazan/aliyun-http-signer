@@ -100,7 +100,7 @@ class RequestSigner
         }
 
         $parameters = array_filter($parameters, static fn (string $parameter): bool => $parameter !== '');
-        $getKey = static fn (string $parameter): string => urldecode(explode('=', $parameter, 2)[0]);
+        $getKey = static fn (string $parameter): string => urldecode(explode('=', $parameter)[0]);
         usort($parameters, static fn (string $a, string $b): int => strcmp($getKey($a), $getKey($b)));
 
         $query = implode('&', array_map(urldecode(...), $parameters));
@@ -125,7 +125,7 @@ class RequestSigner
 
     private function hasFormBody(RequestInterface $request): bool
     {
-        $mediaType = explode(';', $request->getHeaderLine('content-type'), 2)[0];
+        $mediaType = explode(';', $request->getHeaderLine('content-type'))[0];
 
         return strtolower(trim($mediaType)) === 'application/x-www-form-urlencoded';
     }

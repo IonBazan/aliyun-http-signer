@@ -198,14 +198,14 @@ class RequestSignerTest extends TestCase
                     'https://example.com/p?z=1',
                     'POST',
                     $streamFactory->createStream('b=2&a=1'),
-                    ['Accept' => '*/*', 'Content-Type' => 'Application/X-WWW-Form-Urlencoded; charset=UTF-8']
+                    ['Accept' => '*/*', 'Content-Type' => 'Application/X-WWW-Form-Urlencoded ; charset=UTF-8']
                 ),
                 'test-nonce',
                 <<<MESSAGE
                     POST
                     */*
 
-                    Application/X-WWW-Form-Urlencoded; charset=UTF-8
+                    Application/X-WWW-Form-Urlencoded ; charset=UTF-8
                     Tue, 28 Apr 2020 00:00:00 GMT
                     x-ca-key:1234
                     x-ca-nonce:test-nonce
