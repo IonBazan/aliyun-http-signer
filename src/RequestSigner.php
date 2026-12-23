@@ -13,6 +13,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Ramsey\Uuid\Uuid;
 
+use function in_array;
 use function sprintf;
 
 class RequestSigner
@@ -26,6 +27,15 @@ class RequestSigner
     public const HEADER_X_CA_STAGE = 'X-Ca-Stage';
     public const HEADER_DATE = 'Date';
     public const HEADER_CONTENT_MD5 = 'Content-MD5';
+
+    private const UNSIGNED_HEADERS = [
+        'accept',
+        'content-md5',
+        'content-type',
+        'date',
+        'x-ca-signature',
+        'x-ca-signature-headers',
+    ];
 
     private array $signatureHeaders = [
         self::HEADER_X_CA_KEY,
@@ -138,7 +148,7 @@ class RequestSigner
         $headersToSign = [];
         foreach ($this->signatureHeaders as $headerName) {
             $headerName = strtolower($headerName);
-            if ($request->hasHeader($headerName)) {
+            if (!in_array($headerName, self::UNSIGNED_HEADERS, true) && $request->hasHeader($headerName)) {
                 $headersToSign[$headerName] = sprintf('%s:%s', $headerName, $request->getHeaderLine($headerName));
             }
         }

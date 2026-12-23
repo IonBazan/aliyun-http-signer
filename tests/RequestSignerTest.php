@@ -365,22 +365,62 @@ class RequestSignerTest extends TestCase
     {
         $requestSigner = new RequestSigner(new Key('1234', '5678'));
         $requestSigner->setSignatureHeaders([]);
-        $requestSigner->addSignatureHeader('Content-Type');
+        $requestSigner->addSignatureHeader('X-Custom');
         $request = new Request(
             'https://example.com/v1.0/category/123/products?page=10',
             'GET',
             'php://memory',
-            ['Accept' => '*/*', 'Content-Type' => 'application/json']
+            ['Accept' => '*/*', 'Content-Type' => 'application/json', 'X-Custom' => 'value']
         );
         $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-30'), '');
         $this->assertSignedRequest(
             $signedRequest,
             '',
             1588204800000,
-            'UQxRfgzHaPI9u531wJwUcujzftv9KG73L8knurpkT3E=',
+            '3xwmVpANo31XF82JRw+l5mWux2ynD8p7K3sJdplTjGw=',
             '',
-            'content-type'
+            'x-custom'
         );
+    }
+
+    public function testReservedHeadersAreNotSigned(): void
+    {
+        $digest = $this->createMock(DigestInterface::class);
+        $digest->method('getMethod')->willReturn('HmacSHA256');
+        $digest->expects($this->once())
+            ->method('sign')
+            ->with(<<<MESSAGE
+                GET
+                */*
+
+                application/json
+                Tue, 28 Apr 2020 00:00:00 GMT
+                x-custom:value
+                /p
+                MESSAGE, '5678')
+            ->willReturn('dummy-signature');
+
+        $requestSigner = new RequestSigner(new Key('1234', '5678'), $digest);
+        $requestSigner->setSignatureHeaders(['Accept', 'Content-MD5', 'content-type', 'X-Custom']);
+        $requestSigner->addSignatureHeader('Date');
+        $requestSigner->addSignatureHeader('X-Ca-Signature');
+        $requestSigner->addSignatureHeader('X-Ca-Signature-Headers');
+        $request = new Request(
+            'https://example.com/p',
+            'GET',
+            'php://memory',
+            [
+                'Accept' => '*/*',
+                'Content-Type' => 'application/json',
+                'X-Custom' => 'value',
+                'X-Ca-Signature' => 'old-signature',
+                'X-Ca-Signature-Headers' => 'x-ca-key',
+            ]
+        );
+
+        $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-28'));
+
+        $this->assertSame('x-custom', $signedRequest->getHeaderLine('X-Ca-Signature-Headers'));
     }
 
     public function testRequestSignatureWithGeneratedNonceAndDate(): void
