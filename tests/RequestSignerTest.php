@@ -9,11 +9,13 @@ use DateTimeZone;
 use IonBazan\AliyunSigner\Digest\DigestInterface;
 use IonBazan\AliyunSigner\Key;
 use IonBazan\AliyunSigner\RequestSigner;
+use Laminas\Diactoros\CallbackStream;
 use Laminas\Diactoros\Request;
 use Laminas\Diactoros\StreamFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\StreamInterface;
 
 class RequestSignerTest extends TestCase
 {
@@ -337,7 +339,7 @@ class RequestSignerTest extends TestCase
         $this->assertSame($nonce, $request->getHeaderLine('X-Ca-Nonce'));
         $this->assertSame('1234', $request->getHeaderLine('X-Ca-Key'));
         $this->assertSame((string) $timestamp, $request->getHeaderLine('X-Ca-Timestamp'));
-        $this->assertSame((new DateTime('@'. ($timestamp/1000)))->format(DATE_RFC7231), $request->getHeaderLine('Date'));
+        $this->assertSame((new DateTime('@'. ($timestamp/1000)))->format('D, d M Y H:i:s \G\M\T'), $request->getHeaderLine('Date'));
         $this->assertSame('HmacSHA256', $request->getHeaderLine('X-Ca-Signature-Method'));
         $this->assertTrue($request->hasHeader('Content-MD5'));
         $this->assertSame($contentMd5, $request->getHeaderLine('Content-MD5'));
@@ -355,6 +357,50 @@ class RequestSignerTest extends TestCase
         );
         $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-30 12:00:00', new DateTimeZone('Asia/Singapore')));
         $this->assertSame('Thu, 30 Apr 2020 04:00:00 GMT', $signedRequest->getHeaderLine('Date'));
+    }
+
+    public function testSigningTheSameRequestTwiceGivesTheSameContentMd5(): void
+    {
+        $requestSigner = new RequestSigner(new Key('1234', '5678'));
+        $request = $this->createRequestWithBody((new StreamFactory())->createStream('{"a":1}'));
+
+        $this->assertSame('u2y1xo30ZSlByvZSo2by2A==', $requestSigner->signRequest($request)->getHeaderLine('Content-MD5'));
+        $this->assertSame('u2y1xo30ZSlByvZSo2by2A==', $requestSigner->signRequest($request)->getHeaderLine('Content-MD5'));
+    }
+
+    public function testBodyIsHashedInFullAndRewoundWhenPointerIsAtTheEnd(): void
+    {
+        $body = (new StreamFactory())->createStream('{"a":1}');
+        $body->seek(0, SEEK_END);
+
+        $signedRequest = (new RequestSigner(new Key('1234', '5678')))->signRequest($this->createRequestWithBody($body));
+
+        $this->assertSame('u2y1xo30ZSlByvZSo2by2A==', $signedRequest->getHeaderLine('Content-MD5'));
+        $this->assertSame('{"a":1}', $signedRequest->getBody()->getContents());
+    }
+
+    public function testBodyLargerThanOneChunkIsHashedInFull(): void
+    {
+        $contents = str_repeat('0123456789', 250_000);
+        $body = (new StreamFactory())->createStream($contents);
+
+        $signedRequest = (new RequestSigner(new Key('1234', '5678')))->signRequest($this->createRequestWithBody($body));
+
+        $this->assertSame(base64_encode(md5($contents, true)), $signedRequest->getHeaderLine('Content-MD5'));
+    }
+
+    public function testNonSeekableBodyIsHashed(): void
+    {
+        $body = new CallbackStream(static fn (): string => '{"a":1}');
+
+        $signedRequest = (new RequestSigner(new Key('1234', '5678')))->signRequest($this->createRequestWithBody($body));
+
+        $this->assertSame('u2y1xo30ZSlByvZSo2by2A==', $signedRequest->getHeaderLine('Content-MD5'));
+    }
+
+    private function createRequestWithBody(StreamInterface $body): RequestInterface
+    {
+        return new Request('https://example.com/v1.0/products', 'POST', $body);
     }
 
     protected function assertHeadersVary(RequestInterface $request1, RequestInterface $request2, array $headers): void

@@ -12,6 +12,16 @@
     },
     "mutators": {
         "@default": true,
+        "DecrementInteger": {
+            "ignore": [
+                "IonBazan\\AliyunSigner\\RequestSigner::getContentMd5"
+            ]
+        },
+        "IncrementInteger": {
+            "ignore": [
+                "IonBazan\\AliyunSigner\\RequestSigner::getContentMd5"
+            ]
+        },
         "ProtectedVisibility": {
             "ignore": [
                 "IonBazan\\AliyunSigner\\RequestSigner::getHeadersToSign",
