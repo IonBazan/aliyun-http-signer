@@ -43,7 +43,7 @@ class RequestSigner
         $nonce ??= Uuid::uuid4()->toString();
 
         $date = DateTime::createFromInterface($date ?? new DateTime())->setTimezone(new DateTimeZone('UTC'));
-        $timeString = $date->format(DATE_RFC7231);
+        $timeString = $date->format('D, d M Y H:i:s \G\M\T');
 
         $body = $request->getBody()->getContents();
         $contentMd5 = $body !== '' ? base64_encode(md5($body, true)) : '';

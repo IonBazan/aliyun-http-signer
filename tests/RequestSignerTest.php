@@ -177,7 +177,7 @@ class RequestSignerTest extends TestCase
         $this->assertSame($nonce, $request->getHeaderLine('X-Ca-Nonce'));
         $this->assertSame('1234', $request->getHeaderLine('X-Ca-Key'));
         $this->assertSame((string) $timestamp, $request->getHeaderLine('X-Ca-Timestamp'));
-        $this->assertSame((new DateTime('@'. ($timestamp/1000)))->format(DATE_RFC7231), $request->getHeaderLine('Date'));
+        $this->assertSame((new DateTime('@'. ($timestamp/1000)))->format('D, d M Y H:i:s \G\M\T'), $request->getHeaderLine('Date'));
         $this->assertSame('HmacSHA256', $request->getHeaderLine('X-Ca-Signature-Method'));
         $this->assertTrue($request->hasHeader('Content-MD5'));
         $this->assertSame($contentMd5, $request->getHeaderLine('Content-MD5'));
