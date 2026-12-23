@@ -45,7 +45,7 @@ class RequestSigner
         $date = DateTime::createFromInterface($date ?? new DateTime())->setTimezone(new DateTimeZone('UTC'));
         $timeString = $date->format(DATE_RFC7231);
 
-        $body = $request->getBody()->getContents();
+        $body = $this->hasFormBody($request) ? '' : $request->getBody()->getContents();
         $contentMd5 = $body !== '' ? base64_encode(md5($body, true)) : '';
 
         $request = $request->withHeader(self::HEADER_DATE, $timeString)
@@ -88,7 +88,22 @@ class RequestSigner
 
     protected function getUrlToSign(RequestInterface $request): string
     {
-        $query = urldecode($request->getUri()->getQuery());
+        $parameters = explode('&', $request->getUri()->getQuery());
+
+        if ($this->hasFormBody($request)) {
+            $body = $request->getBody();
+            $parameters = array_merge($parameters, explode('&', (string) $body));
+
+            if ($body->isSeekable()) {
+                $body->rewind();
+            }
+        }
+
+        $parameters = array_filter($parameters, static fn (string $parameter): bool => $parameter !== '');
+        $getKey = static fn (string $parameter): string => urldecode(explode('=', $parameter, 2)[0]);
+        usort($parameters, static fn (string $a, string $b): int => strcmp($getKey($a), $getKey($b)));
+
+        $query = implode('&', array_map(urldecode(...), $parameters));
 
         return $request->getUri()->getPath().($query !== '' ? '?'.$query : '');
     }
@@ -106,5 +121,12 @@ class RequestSigner
         ksort($headersToSign);
 
         return $headersToSign;
+    }
+
+    private function hasFormBody(RequestInterface $request): bool
+    {
+        $mediaType = explode(';', $request->getHeaderLine('content-type'), 2)[0];
+
+        return strtolower(trim($mediaType)) === 'application/x-www-form-urlencoded';
     }
 }
