@@ -48,3 +48,29 @@ jobs:
         env:
           STRYKER_DASHBOARD_API_KEY: ${{ secrets.STRYKER_DASHBOARD_API_KEY }}
         run: vendor/bin/infection --ignore-msi-with-no-mutations --min-covered-msi=100 --min-msi=100 -s -j4
+  gateway:
+    name: Higress gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup PHP, with composer and extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, curl
+          coverage: none
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@v3
+      - name: Download hmac-auth plugin
+        run: tests/Gateway/download-plugin.sh
+      - name: Pull gateway image
+        run: docker compose -f tests/Gateway/compose.yaml pull --quiet
+      - name: Start gateway
+        run: docker compose -f tests/Gateway/compose.yaml up --detach --wait --wait-timeout 60
+      - name: Run gateway tests
+        run: vendor/bin/phpunit --testsuite gateway --no-coverage
+      - name: Show gateway logs
+        if: failure()
+        run: docker compose -f tests/Gateway/compose.yaml logs
