@@ -13,6 +13,8 @@ jobs:
           - '8.2'
           - '8.3'
           - '8.4'
+          - '8.5'
+          - '8.6'
         include:
           # The last Diactoros releases supporting PHP 8.1 have a security advisory
           - php-versions: '8.1'
@@ -21,9 +23,6 @@ jobs:
           - php-versions: '8.1'
             dependencies: 'lowest'
             composer-options: '--no-blocking'
-          - php-versions: '8.5'
-            dependencies: 'highest'
-            composer-options: '--ignore-platform-req=php+'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,7 +31,7 @@ jobs:
         with:
           php-version: ${{ matrix.php-versions }}
           extensions: mbstring, xml, ctype, iconv, curl
-          coverage: xdebug
+          coverage: pcov
       - name: Install Composer dependencies (${{ matrix.dependencies }})
         uses: ramsey/composer-install@v3
         with:
