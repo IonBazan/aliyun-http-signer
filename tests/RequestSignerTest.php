@@ -90,7 +90,167 @@ class RequestSignerTest extends TestCase
                     MESSAGE,
                 '+8JLzHoXlHWPwTJ/z+va9g==',
             ],
+            'GET with unsorted query string' => [
+                new Request(
+                    'https://example.com/p?b=2&a=1',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=1&b=2
+                    MESSAGE,
+            ],
+            'GET with numeric and repeated query keys' => [
+                new Request(
+                    'https://example.com/p?b=2&a=2&9=y&10=x&a=1',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?10=x&9=y&a=2&a=1&b=2
+                    MESSAGE,
+            ],
+            'GET with encoded separators in query value' => [
+                new Request(
+                    'https://example.com/p?q=x%26b%3Dc&p=1',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?p=1&q=x&b=c
+                    MESSAGE,
+            ],
+            'POST with form body and query string' => [
+                new Request(
+                    'https://example.com/p?z=1',
+                    'POST',
+                    $streamFactory->createStream('b=2&a=1'),
+                    ['Accept' => '*/*', 'Content-Type' => 'application/x-www-form-urlencoded']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    POST
+                    */*
+
+                    application/x-www-form-urlencoded
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=1&b=2&z=1
+                    MESSAGE,
+            ],
+            'POST with form body and no query string' => [
+                new Request(
+                    'https://example.com/p',
+                    'POST',
+                    $streamFactory->createStream('b=2&a=1'),
+                    ['Accept' => '*/*', 'Content-Type' => 'application/x-www-form-urlencoded']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    POST
+                    */*
+
+                    application/x-www-form-urlencoded
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=1&b=2
+                    MESSAGE,
+            ],
+            'POST with form body and content type parameters' => [
+                new Request(
+                    'https://example.com/p?z=1',
+                    'POST',
+                    $streamFactory->createStream('b=2&a=1'),
+                    ['Accept' => '*/*', 'Content-Type' => 'Application/X-WWW-Form-Urlencoded ; charset=UTF-8']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    POST
+                    */*
+
+                    Application/X-WWW-Form-Urlencoded ; charset=UTF-8
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=1&b=2&z=1
+                    MESSAGE,
+            ],
+            'POST with encoded separators in form value' => [
+                new Request(
+                    'https://example.com/p?c=3',
+                    'POST',
+                    $streamFactory->createStream('d=x%26b%3D1+2&a=1'),
+                    ['Accept' => '*/*', 'Content-Type' => 'application/x-www-form-urlencoded']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    POST
+                    */*
+
+                    application/x-www-form-urlencoded
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=1&c=3&d=x&b=1 2
+                    MESSAGE,
+            ],
         ];
+    }
+
+    public function testFormBodyIsReadableAfterSigning(): void
+    {
+        $requestSigner = new RequestSigner(new Key('1234', '5678'));
+        $request = new Request(
+            'https://example.com/p?z=1',
+            'POST',
+            (new StreamFactory())->createStream('b=2&a=1'),
+            ['Content-Type' => 'application/x-www-form-urlencoded']
+        );
+
+        $this->assertSame('b=2&a=1', $requestSigner->signRequest($request)->getBody()->getContents());
     }
 
     public function testRequestSignatureWithFixedNonceAndDateWithStage(): void
