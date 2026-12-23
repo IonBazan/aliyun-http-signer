@@ -1,0 +1,17 @@
+name: aliyun-http-signer-gateway
+
+services:
+  gateway:
+    # v2.2.8
+    image: higress-registry.cn-hangzhou.cr.aliyuncs.com/higress/gateway@sha256:05ccfe6db529b58fb4e3efcedd574a17d142abe8e5c1f033b579a057c23d8eab
+    entrypoint: [/usr/local/bin/envoy, -c, /etc/envoy/envoy.yaml]
+    ports:
+      - 127.0.0.1:10000:10000
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./hmac-auth.wasm:/etc/envoy/hmac-auth.wasm:ro
+    healthcheck:
+      test: [CMD, curl, -sf, http://127.0.0.1:9901/ready]
+      interval: 1s
+      timeout: 2s
+      retries: 60

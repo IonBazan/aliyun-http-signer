@@ -16,3 +16,6 @@
 /infection.log
 /infection.json
 /.phpunit.cache
+
+# Ignore downloaded Higress plugin
+/tests/Gateway/hmac-auth.wasm
