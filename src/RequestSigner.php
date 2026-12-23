@@ -128,7 +128,9 @@ class RequestSigner
 
         $query = implode('&', array_map(urldecode(...), $uniqueParameters));
 
-        return $request->getUri()->getPath().($query !== '' ? '?'.$query : '');
+        $path = $request->getUri()->getPath();
+
+        return ($path !== '' ? $path : '/').($query !== '' ? '?'.$query : '');
     }
 
     protected function getHeadersToSign(RequestInterface $request): array

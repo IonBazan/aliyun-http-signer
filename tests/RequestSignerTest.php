@@ -300,6 +300,27 @@ class RequestSignerTest extends TestCase
                     /p?a=query&b=1
                     MESSAGE,
             ],
+            'GET with empty path' => [
+                new Request(
+                    'https://example.com?a=1',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /?a=1
+                    MESSAGE,
+            ],
         ];
     }
 
