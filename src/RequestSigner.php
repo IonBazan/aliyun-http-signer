@@ -13,6 +13,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Ramsey\Uuid\Uuid;
 
+use function in_array;
 use function sprintf;
 
 class RequestSigner
@@ -26,6 +27,15 @@ class RequestSigner
     public const HEADER_X_CA_STAGE = 'X-Ca-Stage';
     public const HEADER_DATE = 'Date';
     public const HEADER_CONTENT_MD5 = 'Content-MD5';
+
+    private const UNSIGNED_HEADERS = [
+        'accept',
+        'content-md5',
+        'content-type',
+        'date',
+        'x-ca-signature',
+        'x-ca-signature-headers',
+    ];
 
     private array $signatureHeaders = [
         self::HEADER_X_CA_KEY,
@@ -63,7 +73,7 @@ class RequestSigner
             $contentMd5,
             $request->getHeaderLine('content-type'),
             $timeString,
-            implode("\n", $headers),
+            ...$headers,
             $this->getUrlToSign($request),
         ]);
 
@@ -119,13 +129,18 @@ class RequestSigner
             }
         }
 
-        $parameters = array_filter($parameters, static fn (string $parameter): bool => $parameter !== '');
-        $getKey = static fn (string $parameter): string => urldecode(explode('=', $parameter)[0]);
-        usort($parameters, static fn (string $a, string $b): int => strcmp($getKey($a), $getKey($b)));
+        $uniqueParameters = [];
+        foreach (array_filter($parameters, static fn (string $parameter): bool => $parameter !== '') as $parameter) {
+            // The gateway only signs the first value of a repeated key, and query parameters take precedence over form fields
+            $uniqueParameters[urldecode(explode('=', $parameter)[0])] ??= $parameter;
+        }
+        ksort($uniqueParameters, SORT_STRING);
 
-        $query = implode('&', array_map(urldecode(...), $parameters));
+        $query = implode('&', array_map(urldecode(...), $uniqueParameters));
 
-        return $request->getUri()->getPath().($query !== '' ? '?'.$query : '');
+        $path = $request->getUri()->getPath();
+
+        return ($path !== '' ? $path : '/').($query !== '' ? '?'.$query : '');
     }
 
     protected function getHeadersToSign(RequestInterface $request): array
@@ -133,7 +148,7 @@ class RequestSigner
         $headersToSign = [];
         foreach ($this->signatureHeaders as $headerName) {
             $headerName = strtolower($headerName);
-            if ($request->hasHeader($headerName)) {
+            if (!in_array($headerName, self::UNSIGNED_HEADERS, true) && $request->hasHeader($headerName)) {
                 $headersToSign[$headerName] = sprintf('%s:%s', $headerName, $request->getHeaderLine($headerName));
             }
         }

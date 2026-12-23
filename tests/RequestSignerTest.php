@@ -129,7 +129,7 @@ class RequestSignerTest extends TestCase
                     x-ca-nonce:test-nonce
                     x-ca-signature-method:HmacSHA256
                     x-ca-timestamp:1588032000000
-                    /p?10=x&9=y&a=2&a=1&b=2
+                    /p?10=x&9=y&a=2&b=2
                     MESSAGE,
             ],
             'GET with encoded separators in query value' => [
@@ -237,6 +237,90 @@ class RequestSignerTest extends TestCase
                     /p?a=1&c=3&d=x&b=1 2
                     MESSAGE,
             ],
+            'GET with repeated key in different encodings' => [
+                new Request(
+                    'https://example.com/p?i%64=1&id=2',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?id=1
+                    MESSAGE,
+            ],
+            'GET with distinct and repeated array keys' => [
+                new Request(
+                    'https://example.com/p?id[1]=b&id[0]=a&id[0]=c',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?id[0]=a&id[1]=b
+                    MESSAGE,
+            ],
+            'POST with the same key in form body and query string' => [
+                new Request(
+                    'https://example.com/p?a=query',
+                    'POST',
+                    $streamFactory->createStream('a=form&b=1&b=2'),
+                    ['Accept' => '*/*', 'Content-Type' => 'application/x-www-form-urlencoded']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    POST
+                    */*
+
+                    application/x-www-form-urlencoded
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /p?a=query&b=1
+                    MESSAGE,
+            ],
+            'GET with empty path' => [
+                new Request(
+                    'https://example.com?a=1',
+                    'GET',
+                    'php://memory',
+                    ['Accept' => '*/*', 'Content-Type' => 'application/json']
+                ),
+                'test-nonce',
+                <<<MESSAGE
+                    GET
+                    */*
+
+                    application/json
+                    Tue, 28 Apr 2020 00:00:00 GMT
+                    x-ca-key:1234
+                    x-ca-nonce:test-nonce
+                    x-ca-signature-method:HmacSHA256
+                    x-ca-timestamp:1588032000000
+                    /?a=1
+                    MESSAGE,
+            ],
         ];
     }
 
@@ -281,22 +365,92 @@ class RequestSignerTest extends TestCase
     {
         $requestSigner = new RequestSigner(new Key('1234', '5678'));
         $requestSigner->setSignatureHeaders([]);
-        $requestSigner->addSignatureHeader('Content-Type');
+        $requestSigner->addSignatureHeader('X-Custom');
         $request = new Request(
             'https://example.com/v1.0/category/123/products?page=10',
             'GET',
             'php://memory',
-            ['Accept' => '*/*', 'Content-Type' => 'application/json']
+            ['Accept' => '*/*', 'Content-Type' => 'application/json', 'X-Custom' => 'value']
         );
         $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-30'), '');
         $this->assertSignedRequest(
             $signedRequest,
             '',
             1588204800000,
-            'UQxRfgzHaPI9u531wJwUcujzftv9KG73L8knurpkT3E=',
+            '3xwmVpANo31XF82JRw+l5mWux2ynD8p7K3sJdplTjGw=',
             '',
-            'content-type'
+            'x-custom'
         );
+    }
+
+    public function testReservedHeadersAreNotSigned(): void
+    {
+        $digest = $this->createMock(DigestInterface::class);
+        $digest->method('getMethod')->willReturn('HmacSHA256');
+        $digest->expects($this->once())
+            ->method('sign')
+            ->with(<<<MESSAGE
+                GET
+                */*
+
+                application/json
+                Tue, 28 Apr 2020 00:00:00 GMT
+                x-custom:value
+                /p
+                MESSAGE, '5678')
+            ->willReturn('dummy-signature');
+
+        $requestSigner = new RequestSigner(new Key('1234', '5678'), $digest);
+        $requestSigner->setSignatureHeaders(['Accept', 'Content-MD5', 'content-type', 'X-Custom']);
+        $requestSigner->addSignatureHeader('Date');
+        $requestSigner->addSignatureHeader('X-Ca-Signature');
+        $requestSigner->addSignatureHeader('X-Ca-Signature-Headers');
+        $request = new Request(
+            'https://example.com/p',
+            'GET',
+            'php://memory',
+            [
+                'Accept' => '*/*',
+                'Content-Type' => 'application/json',
+                'X-Custom' => 'value',
+                'X-Ca-Signature' => 'old-signature',
+                'X-Ca-Signature-Headers' => 'x-ca-key',
+            ]
+        );
+
+        $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-28'));
+
+        $this->assertSame('x-custom', $signedRequest->getHeaderLine('X-Ca-Signature-Headers'));
+    }
+
+    public function testHeadersLineIsOmittedWhenNoHeadersAreSigned(): void
+    {
+        $digest = $this->createMock(DigestInterface::class);
+        $digest->method('getMethod')->willReturn('HmacSHA256');
+        $digest->expects($this->once())
+            ->method('sign')
+            ->with(<<<MESSAGE
+                GET
+                */*
+
+                application/json
+                Tue, 28 Apr 2020 00:00:00 GMT
+                /p
+                MESSAGE, '5678')
+            ->willReturn('dummy-signature');
+
+        $requestSigner = new RequestSigner(new Key('1234', '5678'), $digest);
+        $requestSigner->setSignatureHeaders([]);
+        $request = new Request(
+            'https://example.com/p',
+            'GET',
+            'php://memory',
+            ['Accept' => '*/*', 'Content-Type' => 'application/json']
+        );
+
+        $signedRequest = $requestSigner->signRequest($request, new DateTime('2020-04-28'));
+
+        $this->assertSame('', $signedRequest->getHeaderLine('X-Ca-Signature-Headers'));
     }
 
     public function testRequestSignatureWithGeneratedNonceAndDate(): void
